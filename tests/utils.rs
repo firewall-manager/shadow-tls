@@ -13,6 +13,7 @@ pub const CAPTIVE_HTTP_REQUEST: &[u8; 56] =
     b"GET / HTTP/1.1\r\nHost: captive.apple.com\r\nAccept: */*\r\n\r\n";
 pub const CAPTIVE_HTTP_RESP: &[u8; 15] = b"HTTP/1.1 200 OK";
 
+/// 测试正常情况下的客户端和服务器通信
 pub fn test_ok(
     client: RunningArgs,
     server: RunningArgs,
@@ -38,6 +39,7 @@ pub fn test_ok(
     assert_eq!(&buf, http_response);
 }
 
+/// 测试流量劫持防护（直接连接到握手服务器应该失败）
 pub fn test_hijack(client: RunningArgs) {
     let client_listen = match &client {
         RunningArgs::Client { listen_addr, .. } => listen_addr.clone(),

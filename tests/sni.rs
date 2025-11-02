@@ -12,6 +12,7 @@ use shadow_tls::{RunningArgs, TlsAddrs, V3Mode};
 mod utils;
 use utils::{CAPTIVE_HTTP_REQUEST, CAPTIVE_HTTP_RESP};
 
+/// 测试 SNI 提取功能
 #[monoio::test(enable_timer = true)]
 async fn sni() {
     // construct tls connector

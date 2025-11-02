@@ -1,6 +1,6 @@
 use anyhow::{bail, Context};
 
-// Parse SIP003 optinos from env
+/// 从字符串解析 SIP003 选项（Shadowsocks 插件选项格式）
 pub fn parse_sip003_options(s: &str) -> Result<Vec<(String, String)>, anyhow::Error> {
     let mut opts = vec![];
     let mut i = 0;
@@ -30,6 +30,7 @@ pub fn parse_sip003_options(s: &str) -> Result<Vec<(String, String)>, anyhow::Er
     Ok(opts)
 }
 
+/// 查找未转义的终止字符位置并解析字符串
 fn index_unescaped(s: &str, term: &[u8]) -> Result<(usize, String), anyhow::Error> {
     let mut i = 0;
     let mut unesc = vec![];

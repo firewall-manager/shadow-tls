@@ -51,6 +51,7 @@ pub struct TlsAddrs {
 }
 
 impl TlsAddrs {
+    /// 根据 SNI 查找对应的 TLS 服务器地址
     fn find<'a>(&'a self, key: Option<&str>, auth: bool) -> Cow<'a, str> {
         match key {
             Some(k) => match self.dispatch.get(k) {
@@ -65,10 +66,12 @@ impl TlsAddrs {
         }
     }
 
+    /// 检查是否为空（无映射）
     fn is_empty(&self) -> bool {
         self.dispatch.is_empty()
     }
 
+    /// 设置通配符 SNI 模式
     pub fn set_wildcard_sni(&mut self, wildcard_sni: WildcardSNI) {
         self.wildcard_sni = wildcard_sni;
     }
@@ -137,6 +140,7 @@ impl std::fmt::Display for TlsAddrs {
 }
 
 impl ShadowTlsServer {
+    /// 创建新的 ShadowTLS 服务器
     pub fn new(
         listen_addr: String,
         target_addr: String,
@@ -159,7 +163,7 @@ impl ShadowTlsServer {
 }
 
 impl ShadowTlsServer {
-    /// Serve a raw connection.
+    /// 启动服务，监听连接并处理每个连接
     pub async fn serve(self) -> anyhow::Result<()> {
         let listener = bind_with_pretty_error(self.listen_addr.as_ref(), self.fastopen)?;
         let shared = Rc::new(self);
@@ -184,7 +188,7 @@ impl ShadowTlsServer {
         }
     }
 
-    /// Main relay for V2 protocol.
+    /// V2 协议的主要中继逻辑
     async fn relay_v2(&self, in_stream: TcpStream) -> anyhow::Result<()> {
         // wrap in_stream with hash layer
         let mut in_stream = HashedWriteStream::new(in_stream, self.password.as_bytes())?;
@@ -257,7 +261,7 @@ impl ShadowTlsServer {
         Ok(())
     }
 
-    /// Main relay for V3 protocol.
+    /// V3 协议的主要中继逻辑
     async fn relay_v3(&self, mut in_stream: TcpStream) -> anyhow::Result<()> {
         // stage 1.1: read and validate client hello
         let first_client_frame = read_exact_frame(&mut in_stream).await?;
@@ -389,10 +393,7 @@ impl std::fmt::Debug for SwitchResult {
     }
 }
 
-/// Copy until handshake finished.
-/// We use HMAC to check if handshake finished.
-///
-/// Only used by V2 protocol.
+/// 复制数据直到握手完成（使用 HMAC 检查，仅用于 V2 协议）
 async fn copy_until_handshake_finished<R, W>(
     mut read_half: R,
     mut write_half: W,
@@ -577,10 +578,7 @@ where
     }
 }
 
-/// Read from connection and parse the frame.
-/// Return consumed data and SNI.
-///
-/// Only used by V2 protocol.
+/// 从连接读取并解析帧，提取 SNI（仅用于 V2 协议）
 async fn extract_sni_v2<R: AsyncReadRent>(mut r: R) -> std::io::Result<(Vec<u8>, Option<Vec<u8>>)> {
     macro_rules! read_ok {
         ($res: expr, $data: expr) => {
@@ -671,16 +669,12 @@ async fn extract_sni_v2<R: AsyncReadRent>(mut r: R) -> std::io::Result<(Vec<u8>,
     }
 }
 
-/// Read a single frame and return Vec.
-///
-/// Only used by V3 protocol.
+/// 读取一个完整的 TLS 帧（仅用于 V3 协议）
 async fn read_exact_frame(r: impl AsyncReadRent) -> std::io::Result<Vec<u8>> {
     read_exact_frame_into(r, Vec::new()).await
 }
 
-/// Read a single frame into given Vec.
-///
-/// Only used by V3 protocol.
+/// 读取一个完整的 TLS 帧到给定的 Vec（仅用于 V3 协议）
 async fn read_exact_frame_into(
     mut r: impl AsyncReadRent,
     mut buffer: Vec<u8>,
@@ -706,12 +700,8 @@ async fn read_exact_frame_into(
     Ok(data_slice.into_inner())
 }
 
-/// Parse frame, verify it and extract SNI.
-/// Return is_pass and Option<SNI>.
-/// It requires &mut but it is meant for doing operation inplace.
-/// It does not modify the data.
-///
-/// Only used by V3 protocol.
+/// 解析帧，验证并提取 SNI（仅用于 V3 协议）
+/// 返回验证是否通过和 SNI 值
 fn verified_extract_sni(frame: &[u8], password: &str) -> (bool, Option<Vec<u8>>) {
     // 5 frame header + 1 handshake type + 3 length + 2 version + 32 random + 1 session id len + 32 session id
     const MIN_LEN: usize = TLS_HEADER_SIZE + 1 + 3 + 2 + TLS_RANDOM_SIZE + 1 + TLS_SESSION_ID_SIZE;
@@ -771,10 +761,7 @@ fn verified_extract_sni(frame: &[u8], password: &str) -> (bool, Option<Vec<u8>>)
     }
 }
 
-/// Parse given frame and extract ServerRandom.
-/// Return Option<ServerRandom>.
-///
-/// Only used by V3 protocol.
+/// 解析帧并提取服务器随机数（仅用于 V3 协议）
 fn extract_server_random(frame: &[u8]) -> Option<[u8; TLS_RANDOM_SIZE]> {
     // 5 frame header + 1 handshake type + 3 length + 2 version + 32 random
     const MIN_LEN: usize = TLS_HEADER_SIZE + 1 + 3 + 2 + TLS_RANDOM_SIZE;
@@ -795,10 +782,7 @@ fn extract_server_random(frame: &[u8]) -> Option<[u8; TLS_RANDOM_SIZE]> {
     Some(server_random)
 }
 
-/// Copy frame by frame until a appdata frame matches hmac.
-/// Return the matched pure data(without header).
-///
-/// Only used by V3 protocol.
+/// 逐帧复制直到应用数据帧的 HMAC 匹配（仅用于 V3 协议）
 async fn copy_by_frame_until_hmac_matches(
     mut read: impl AsyncReadRent,
     mut write: impl AsyncWriteRent,
@@ -827,12 +811,8 @@ async fn copy_by_frame_until_hmac_matches(
     }
 }
 
-/// Copy frame by frame.
-/// Modify appdata frame:
-/// 1. Cycle XOR xor data.
-/// 2. Calculate HMAC and insert before the frame data.
-///
-/// Only used by V3 protocol.
+/// 逐帧复制并修改应用数据帧（仅用于 V3 协议）
+/// 对应用数据帧进行异或加密并添加 HMAC
 async fn copy_by_frame_with_modification(
     mut read: impl AsyncReadRent,
     mut write: impl AsyncWriteRent,

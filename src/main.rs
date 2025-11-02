@@ -131,14 +131,17 @@ enum Commands {
     },
 }
 
+/// 解析客户端 TLS 名称列表
 fn parse_client_names(addrs: &str) -> anyhow::Result<TlsNames> {
     TlsNames::try_from(addrs)
 }
 
+/// 解析服务器 TLS 地址列表
 fn parse_server_addrs(arg: &str) -> anyhow::Result<TlsAddrs> {
     TlsAddrs::try_from(arg)
 }
 
+/// 从配置文件读取参数
 fn read_config_file(filename: String) -> Args {
     let file = std::fs::File::open(filename);
     match file {
@@ -206,7 +209,8 @@ impl From<Args> for RunningArgs {
     }
 }
 
-// SIP003 [https://shadowsocks.org/en/wiki/Plugin.html](https://shadowsocks.org/en/wiki/Plugin.html)
+/// 从 SIP003 环境变量获取参数（Shadowsocks 插件接口）
+/// 参考: https://shadowsocks.org/en/wiki/Plugin.html
 pub(crate) fn get_sip003_arg() -> Option<Args> {
     macro_rules! env {
         ($key: expr) => {
@@ -330,6 +334,7 @@ fn main() {
     });
 }
 
+/// 获取并行度（线程数）
 fn get_parallelism(args: &Args) -> usize {
     if let Some(n) = args.opts.threads {
         return n as usize;

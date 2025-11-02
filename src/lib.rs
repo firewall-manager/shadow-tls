@@ -37,6 +37,7 @@ pub enum RunningArgs {
 }
 
 impl RunningArgs {
+    /// 构建可运行对象（客户端或服务器）
     #[inline]
     pub fn build(self) -> anyhow::Result<Runnable> {
         match self {
@@ -117,6 +118,7 @@ pub enum Runnable {
 }
 
 impl Runnable {
+    /// 启动服务
     async fn serve(self) -> anyhow::Result<()> {
         match self {
             Runnable::Client(c) => c.serve().await,
@@ -124,6 +126,7 @@ impl Runnable {
         }
     }
 
+    /// 启动服务，创建指定数量的并行线程
     pub fn start(&self, parallelism: usize) -> Vec<JoinHandle<anyhow::Result<()>>> {
         // 8 threads are enough for resolving domains
         const MAX_BLOCKING_THREADS: usize = 8;

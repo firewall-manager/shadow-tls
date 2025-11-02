@@ -41,6 +41,7 @@ pub(crate) struct HashedReadStream<S> {
 unsafe impl<S: monoio::io::Split> monoio::io::Split for HashedReadStream<S> {}
 
 impl<S> HashedReadStream<S> {
+    /// 创建带哈希计算的读取流（用于计算 HMAC）
     pub(crate) fn new(raw: S, password: &[u8]) -> Result<Self, hmac::digest::InvalidLength> {
         Ok(Self {
             raw,
@@ -48,10 +49,12 @@ impl<S> HashedReadStream<S> {
         })
     }
 
+    /// 获取内部原始流
     pub(crate) fn into_inner(self) -> S {
         self.raw
     }
 
+    /// 获取计算得到的哈希值
     pub(crate) fn hash(&self) -> [u8; 20] {
         self.hmac
             .clone()
@@ -92,6 +95,7 @@ impl<S: AsWriteFd> AsWriteFd for HashedWriteStream<S> {
 }
 
 impl<S> HashedWriteStream<S> {
+    /// 创建带哈希计算的写入流（用于计算 HMAC）
     pub(crate) fn new(raw: S, password: &[u8]) -> Result<Self, hmac::digest::InvalidLength> {
         Ok(Self {
             raw,
@@ -99,6 +103,7 @@ impl<S> HashedWriteStream<S> {
         })
     }
 
+    /// 获取计算得到的哈希值
     #[allow(unused)]
     pub(crate) fn hash(&self) -> [u8; 20] {
         self.hmac
@@ -112,6 +117,7 @@ impl<S> HashedWriteStream<S> {
             .expect("unexpected digest length")
     }
 
+    /// 获取 HMAC 处理器
     pub(crate) fn hmac_handler(&self) -> HmacHandler {
         HmacHandler(self.hmac.clone())
     }
@@ -120,6 +126,7 @@ impl<S> HashedWriteStream<S> {
 pub(crate) struct HmacHandler(Rc<RefCell<(bool, hmac::Hmac<sha1::Sha1>)>>);
 
 impl HmacHandler {
+    /// 获取计算得到的哈希值
     pub(crate) fn hash(&self) -> [u8; 20] {
         self.0
             .borrow()
@@ -132,6 +139,7 @@ impl HmacHandler {
             .expect("unexpected digest length")
     }
 
+    /// 禁用 HMAC 计算
     pub(crate) fn disable(&mut self) {
         self.0.borrow_mut().0 = false;
     }
@@ -261,6 +269,7 @@ pub(crate) struct SessionFilterStream<C, S> {
 }
 
 impl<C, S> SessionFilterStream<C, S> {
+    /// 创建新的会话过滤流（用于过滤 TLS 会话数据）
     pub(crate) fn new(session: C, stream: S) -> Self {
         Self {
             session,
@@ -387,6 +396,7 @@ where
     FA: Future<Output = Result<A, E>>,
     FB: Future<Output = Result<B, E>>,
 {
+    /// 创建新的错误组（类似 Go 的 ErrGroup，任一 Future 返回错误则整体失败）
     pub(crate) fn new(future_a: FA, future_b: FB) -> Self {
         Self {
             future_a,
@@ -458,6 +468,7 @@ where
     FA: Future<Output = Result<A, E>>,
     FB: Future<Output = Result<B, E>>,
 {
+    /// 创建新的第一返回组（当第一个 Future 完成时返回）
     pub(crate) fn new(future_a: FA, future_b: FB) -> Self {
         Self {
             future_a,
@@ -497,6 +508,7 @@ where
     }
 }
 
+/// 复制数据并包装为 TLS 应用数据帧（带可选的写入前缀）
 pub(crate) async fn copy_with_application_data<'a, const N: usize, R, W>(
     reader: &'a mut R,
     writer: &'a mut W,
@@ -572,6 +584,7 @@ where
     Ok(transfered)
 }
 
+/// 复制数据并过滤掉 TLS 应用数据帧头（仅复制纯数据）
 pub(crate) async fn copy_without_application_data<'a, R, W>(
     reader: &'a mut R,
     writer: &'a mut W,

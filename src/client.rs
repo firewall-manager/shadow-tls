@@ -45,6 +45,7 @@ pub struct ShadowTlsClient {
 pub struct TlsNames(Vec<ServerName>);
 
 impl TlsNames {
+    /// 随机选择一个 TLS 服务器名称
     #[inline]
     pub fn random_choose(&self) -> &ServerName {
         self.0.choose(&mut rand::thread_rng()).unwrap()
@@ -54,6 +55,7 @@ impl TlsNames {
 impl TryFrom<&str> for TlsNames {
     type Error = anyhow::Error;
 
+    /// 从分号分隔的字符串中解析 TLS 服务器名称列表
     fn try_from(value: &str) -> Result<Self, Self::Error> {
         let v: Result<Vec<_>, _> = value.trim().split(';').map(ServerName::try_from).collect();
         let v = v.map_err(Into::into).and_then(|v| {
@@ -114,6 +116,7 @@ pub struct TlsExtConfig {
 }
 
 impl TlsExtConfig {
+    /// 创建新的 TLS 扩展配置
     #[allow(unused)]
     #[inline]
     pub fn new(alpn: Option<Vec<Vec<u8>>>) -> TlsExtConfig {
@@ -148,7 +151,7 @@ impl std::fmt::Display for TlsExtConfig {
 }
 
 impl ShadowTlsClient {
-    /// Create new ShadowTlsClient.
+    /// 创建新的 ShadowTLS 客户端
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         listen_addr: String,
@@ -193,7 +196,7 @@ impl ShadowTlsClient {
         })
     }
 
-    /// Serve a raw connection.
+    /// 启动服务，监听连接并处理每个连接
     pub async fn serve(self) -> anyhow::Result<()> {
         let listener = bind_with_pretty_error(self.listen_addr.as_ref(), self.fastopen)?;
         let shared = Rc::new(self);
@@ -218,7 +221,7 @@ impl ShadowTlsClient {
         }
     }
 
-    /// Main relay for V2 protocol.
+    /// V2 协议的主要中继逻辑
     async fn relay_v2(&self, in_stream: TcpStream) -> anyhow::Result<()> {
         let (out_stream, hash, session) = self.connect_v2().await?;
         let mut hash_8b = [0; 8];
@@ -234,7 +237,7 @@ impl ShadowTlsClient {
         Ok(())
     }
 
-    /// Main relay for V3 protocol.
+    /// V3 协议的主要中继逻辑
     async fn relay_v3(&self, in_stream: TcpStream) -> anyhow::Result<()> {
         let addr = resolve(&self.target_addr).await?;
         let mut stream = TcpStream::connect_addr_with_config(
@@ -293,9 +296,7 @@ impl ShadowTlsClient {
         Ok(())
     }
 
-    /// Connect remote, do handshaking and calculate HMAC.
-    ///
-    /// Only used by V2 protocol.
+    /// 连接到远程服务器，进行 TLS 握手并计算 HMAC（仅用于 V2 协议）
     async fn connect_v2(
         &self,
     ) -> anyhow::Result<(
@@ -345,6 +346,7 @@ struct State {
 }
 
 impl<S> StreamWrapper<S> {
+    /// 创建新的流包装器（仅用于 V3 协议）
     fn new(raw: S, password: &str) -> Self {
         Self {
             raw,
@@ -359,20 +361,24 @@ impl<S> StreamWrapper<S> {
         }
     }
 
+    /// 检查是否已授权
     fn authorized(&self) -> bool {
         self.read_authorized
     }
 
+    /// 获取当前状态
     fn state(&self) -> &Option<State> {
         &self.read_state
     }
 
+    /// 获取内部原始流
     fn into_inner(self) -> S {
         self.raw
     }
 }
 
 impl<S: AsyncReadRent> StreamWrapper<S> {
+    /// 从底层流读取数据并进行提取和修改
     async fn feed_data(&mut self) -> std::io::Result<usize> {
         let mut buf = self.read_buf.take().unwrap();
 
@@ -540,9 +546,7 @@ impl<S: AsyncReadRent> AsyncReadRent for StreamWrapper<S> {
     }
 }
 
-/// Doing fake request.
-///
-/// Only used by V3 protocol.
+/// 发送虚假请求（仅用于 V3 协议）
 async fn fake_request(
     mut stream: monoio_rustls_fork_shadow_tls::ClientTlsStream<TcpStream>,
 ) -> std::io::Result<()> {
@@ -572,9 +576,7 @@ async fn fake_request(
     }
 }
 
-/// Take a slice of tls frame[5..] and returns signed session id.
-///
-/// Only used by V3 protocol.
+/// 生成带签名的会话 ID（仅用于 V3 协议）
 fn generate_session_id(hmac: &Hmac, buf: &[u8]) -> [u8; TLS_SESSION_ID_SIZE] {
     /// Note: SESSION_ID_START does not include 5 TLS_HEADER_SIZE.
     const SESSION_ID_START: usize = 1 + 3 + 2 + TLS_RANDOM_SIZE + 1;

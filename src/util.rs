@@ -63,11 +63,13 @@ impl std::fmt::Display for V3Mode {
 }
 
 impl V3Mode {
+    /// 检查 V3 协议是否启用
     #[inline]
     pub fn enabled(&self) -> bool {
         !matches!(self, V3Mode::Disabled)
     }
 
+    /// 检查是否处于严格模式
     #[inline]
     pub fn strict(&self) -> bool {
         matches!(self, V3Mode::Strict)
@@ -103,6 +105,7 @@ impl std::fmt::Display for WildcardSNI {
     }
 }
 
+/// 复制数据直到遇到 EOF
 pub(crate) async fn copy_until_eof<R, W>(mut read_half: R, mut write_half: W) -> std::io::Result<()>
 where
     R: monoio::io::AsyncReadRent,
@@ -114,12 +117,14 @@ where
     Ok(())
 }
 
+/// 双向复制两个 TCP 流之间的数据
 pub(crate) async fn copy_bidirectional(l: TcpStream, r: TcpStream) {
     let (lr, lw) = l.into_split();
     let (rr, rw) = r.into_split();
     let _ = monoio::join!(copy_until_eof(lr, rw), copy_until_eof(rr, lw));
 }
 
+/// 修改 TCP 连接参数（保活和延迟）
 pub(crate) fn mod_tcp_conn(conn: &mut TcpStream, keepalive: bool, nodelay: bool) {
     if keepalive {
         let _ = conn.set_tcp_keepalive(
@@ -135,6 +140,7 @@ pub(crate) fn mod_tcp_conn(conn: &mut TcpStream, keepalive: bool, nodelay: bool)
 pub(crate) struct Hmac(hmac::Hmac<sha1::Sha1>);
 
 impl Hmac {
+    /// 创建新的 HMAC 实例
     #[inline]
     pub(crate) fn new(password: &str, init_data: (&[u8], &[u8])) -> Self {
         // Note: infact new_from_slice never returns Err.
@@ -145,11 +151,13 @@ impl Hmac {
         Self(hmac)
     }
 
+    /// 更新 HMAC 数据
     #[inline]
     pub(crate) fn update(&mut self, data: &[u8]) {
         self.0.update(data);
     }
 
+    /// 完成 HMAC 计算并返回结果
     #[inline]
     pub(crate) fn finalize(&self) -> [u8; HMAC_SIZE] {
         let hmac = self.0.clone();
@@ -159,12 +167,14 @@ impl Hmac {
         res
     }
 
+    /// 克隆 HMAC 实例
     #[inline]
     pub(crate) fn to_owned(&self) -> Self {
         Self(self.0.clone())
     }
 }
 
+/// 对数据进行异或加密（使用循环密钥）
 #[inline]
 pub(crate) fn xor_slice(data: &mut [u8], key: &[u8]) {
     data.iter_mut()
@@ -172,6 +182,7 @@ pub(crate) fn xor_slice(data: &mut [u8], key: &[u8]) {
         .for_each(|(d, k)| *d ^= k);
 }
 
+/// 密钥派生函数（KDF），基于密码和服务器随机数生成密钥
 #[inline]
 pub(crate) fn kdf(password: &str, server_random: &[u8]) -> Vec<u8> {
     let mut hasher = Sha256::new();
@@ -181,6 +192,7 @@ pub(crate) fn kdf(password: &str, server_random: &[u8]) -> Vec<u8> {
     hash.to_vec()
 }
 
+/// 已验证的中继（双向复制并验证 HMAC）
 pub(crate) async fn verified_relay(
     raw: TcpStream,
     tls: TcpStream,
@@ -219,7 +231,7 @@ pub(crate) async fn verified_relay(
     );
 }
 
-/// Bind with pretty error.
+/// 绑定地址并提供友好的错误信息
 pub(crate) fn bind_with_pretty_error<A: ToSocketAddrs>(
     addr: A,
     fastopen: bool,
@@ -236,8 +248,7 @@ pub(crate) fn bind_with_pretty_error<A: ToSocketAddrs>(
     })
 }
 
-/// Remove application data header, verify hmac, remove the
-/// hmac header and copy.
+/// 移除应用数据头，验证 HMAC，移除 HMAC 头并复制数据
 async fn copy_remove_appdata_and_verify(
     read: impl AsyncReadRent,
     mut write: impl AsyncWriteRent,
@@ -309,6 +320,7 @@ async fn copy_remove_appdata_and_verify(
     }
 }
 
+/// 添加应用数据头（包装数据为 TLS 应用数据帧）
 async fn copy_add_appdata(
     mut read: impl AsyncReadRent,
     mut write: impl AsyncWriteRent,
@@ -358,6 +370,7 @@ async fn copy_add_appdata(
     }
 }
 
+/// 验证应用数据帧的 HMAC
 fn verify_appdata(frame: &[u8], hmac: &mut Hmac, sep: bool) -> bool {
     if frame[1] != TLS_MAJOR || frame[2] != TLS_MINOR.0 || frame.len() < TLS_HMAC_HEADER_SIZE {
         return false;
@@ -370,6 +383,7 @@ fn verify_appdata(frame: &[u8], hmac: &mut Hmac, sep: bool) -> bool {
     frame[TLS_HEADER_SIZE..TLS_HEADER_SIZE + HMAC_SIZE] == hmac_real
 }
 
+/// 发送 TLS 告警消息
 async fn send_alert(mut w: impl AsyncWriteRent, alert_enabled: bool) {
     if !alert_enabled {
         return;
@@ -390,7 +404,7 @@ async fn send_alert(mut w: impl AsyncWriteRent, alert_enabled: bool) {
     let _ = w.write_all(buf).await;
 }
 
-/// Parse ServerHello and return if tls1.3 is supported.
+/// 解析 ServerHello 并检查是否支持 TLS 1.3
 pub(crate) fn support_tls13(frame: &[u8]) -> bool {
     if frame.len() < SESSION_ID_LEN_IDX {
         return false;
@@ -441,6 +455,7 @@ impl<T> CursorExt for std::io::Cursor<T>
 where
     std::io::Cursor<T>: std::io::Read,
 {
+    /// 读取一个 u16 长度的数据
     #[inline]
     fn read_by_u16(&mut self) -> std::io::Result<Vec<u8>> {
         let len = self.read_u16::<BigEndian>()?;
@@ -449,6 +464,7 @@ where
         Ok(buf)
     }
 
+    /// 跳过指定字节数
     #[inline]
     fn skip(&mut self, n: usize) -> std::io::Result<()> {
         for _ in 0..n {
@@ -457,6 +473,7 @@ where
         Ok(())
     }
 
+    /// 读取 u8 长度并跳过相应字节数
     #[inline]
     fn skip_by_u8(&mut self) -> std::io::Result<u8> {
         let len = self.read_u8()?;
@@ -464,6 +481,7 @@ where
         Ok(len)
     }
 
+    /// 读取 u16 长度并跳过相应字节数
     #[inline]
     fn skip_by_u16(&mut self) -> std::io::Result<u16> {
         let len = self.read_u16::<BigEndian>()?;
@@ -496,6 +514,7 @@ struct BufferFrameDecoder<T> {
 }
 
 impl<T: AsyncReadRent> BufferFrameDecoder<T> {
+    /// 创建新的帧解码器
     #[inline]
     fn new(reader: T, capacity: usize) -> Self {
         Self {
@@ -505,7 +524,7 @@ impl<T: AsyncReadRent> BufferFrameDecoder<T> {
         }
     }
 
-    // note: uncancelable
+    /// 读取下一个完整的 TLS 帧（不可取消）
     async fn next(&mut self) -> std::io::Result<Option<&[u8]>> {
         loop {
             let l = self.get_buffer().len();
@@ -545,7 +564,7 @@ impl<T: AsyncReadRent> BufferFrameDecoder<T> {
         }
     }
 
-    // note: uncancelable
+    /// 从底层读取器填充缓冲区数据（不可取消）
     async fn feed_data(&mut self) -> std::io::Result<usize> {
         self.compact();
         let buffer = self.buffer.take().unwrap();
@@ -561,7 +580,7 @@ impl<T: AsyncReadRent> BufferFrameDecoder<T> {
         &self.buffer.as_ref().unwrap()[self.read_pos..]
     }
 
-    /// Make sure the Vec has at least that capacity.
+    /// 确保缓冲区有足够的容量
     #[inline]
     fn reserve(&mut self, n: usize) {
         let buf = self.buffer.as_mut().unwrap();
@@ -570,6 +589,7 @@ impl<T: AsyncReadRent> BufferFrameDecoder<T> {
         }
     }
 
+    /// 压缩缓冲区（将已读取的数据移除）
     #[inline]
     fn compact(&mut self) {
         if self.read_pos == 0 {
@@ -586,6 +606,7 @@ impl<T: AsyncReadRent> BufferFrameDecoder<T> {
     }
 }
 
+/// 解析地址字符串为 SocketAddr（支持 DNS 解析）
 pub(crate) async fn resolve(addr: &str) -> std::io::Result<std::net::SocketAddr> {
     // Try parse as SocketAddr
     if let Ok(sockaddr) = addr.parse() {
